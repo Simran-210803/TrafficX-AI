@@ -477,7 +477,15 @@ export default function CameraFeedCard({
             <Video size={25} className="text-signal-amber" />
             <p className="max-w-xs text-xs text-slate-300">{liveError}</p>
             <button type="button" onClick={() => setShowSetup(true)} className="rounded bg-signal-cyan/15 px-3 py-1.5 text-xs text-signal-cyan">Choose source</button>
-            <button type="button" onClick={() => setRetry((n) => n + 1)} className="text-xs text-slate-400 underline">Retry</button>
+            {!(sourceMode === "file" && !file) && (
+  <button
+    type="button"
+    onClick={() => setRetry((n) => n + 1)}
+    className="text-xs text-slate-400 underline"
+  >
+    Retry
+  </button>
+)}
           </div>
         )}
 
