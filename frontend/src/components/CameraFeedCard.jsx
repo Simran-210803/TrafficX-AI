@@ -95,6 +95,12 @@ export default function CameraFeedCard({
 
   const [source, setSource] = useState(() => {
     const saved = loadSource(camera.cameraId);
+    if (isDemo()) {
+  return sessionSources.get(camera.cameraId) || {
+    mode: "file",
+    url: "",
+  };
+}
     // Never request camera permission just because a previous visit used a webcam.
     return sessionSources.get(camera.cameraId) || (saved.mode === "webcam" ? { mode: "recording", url: "" } : saved);
   });
@@ -144,7 +150,7 @@ export default function CameraFeedCard({
         if (sourceMode === "recording") {
           video.src = videoSrc;
         } else if (sourceMode === "file") {
-          if (!file) throw new Error("Choose a video file from this device to start playback.");
+          if (!file) throw new Error("Connect a video source to begin AI monitoring. Choose your webcam, traffic footage or live stream.");
           objectUrl = URL.createObjectURL(file);
           video.src = objectUrl;
         } else if (sourceMode === "webcam") {
@@ -761,7 +767,7 @@ export default function CameraFeedCard({
               playing && !liveError ? "text-signal-green" : isOnline ? "text-signal-amber" : "text-signal-red"
             )}
           >
-            {!isOnline ? "Offline" : !videoPlayback ? "Disabled" : liveError ? "Unavailable" : playing ? "Playing" : "Waiting / paused"}
+            {!isOnline ? "Offline" : !videoPlayback ? "Disabled" : sourceMode === "file" && !file ? "Awaiting source" : liveError ? "Unavailable" : playing ? "Playing" : "Waiting / paused"}
           </span>
 
         </div>
