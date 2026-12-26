@@ -172,7 +172,7 @@ export default function ViolationCard({ violation, onReview }) {
         </div>
       )}
 
-      {violation.status === "pending_review" && onReview && hasRole("officer", "admin") && (
+      {violation.status === "pending_review" && onReview && hasRole("officer", "admin", "demo") && (
         <div className="mt-3 flex gap-2">
           <button
             onClick={() => onReview(violation._id, "verified")}

@@ -1,3 +1,4 @@
+import { preferences } from "../auth";
 // Per-camera detection setup, stored in the browser (localStorage).
 import { DEFAULT_RULES, DEFAULT_SPEED } from "./rules.js";
 
@@ -13,7 +14,7 @@ export const DEFAULT_CALIB = {
 
 export function loadCalib(id) {
   try {
-    const saved = JSON.parse(localStorage.getItem(key(id)) || "null");
+    const saved = JSON.parse(preferences.getItem(key(id)) || "null");
     return saved
       ? { ...DEFAULT_CALIB, ...saved, rules: { ...DEFAULT_RULES, ...(saved.rules || {}) }, speed: { ...DEFAULT_SPEED, ...(saved.speed || {}) } }
       : { ...DEFAULT_CALIB, rules: { ...DEFAULT_RULES }, speed: { ...DEFAULT_SPEED } };
@@ -24,7 +25,7 @@ export function loadCalib(id) {
 
 export function saveCalib(id, calib) {
   try {
-    localStorage.setItem(key(id), JSON.stringify(calib));
+    preferences.setItem(key(id), JSON.stringify(calib));
   } catch {
     /* storage full or blocked: setup just won't persist */
   }
@@ -36,7 +37,7 @@ export const DEFAULT_SOURCE = { mode: "recording", url: "" };
 
 export function loadSource(id) {
   try {
-    return { ...DEFAULT_SOURCE, ...(JSON.parse(localStorage.getItem(skey(id)) || "null") || {}) };
+    return { ...DEFAULT_SOURCE, ...(JSON.parse(preferences.getItem(skey(id)) || "null") || {}) };
   } catch {
     return { ...DEFAULT_SOURCE };
   }
@@ -44,7 +45,7 @@ export function loadSource(id) {
 
 export function saveSource(id, source) {
   try {
-    localStorage.setItem(skey(id), JSON.stringify(source));
+    preferences.setItem(skey(id), JSON.stringify(source));
   } catch {
     /* ignore */
   }

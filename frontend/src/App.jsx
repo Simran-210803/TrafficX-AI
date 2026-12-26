@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import { socket } from "./api/socket";
-import { clearSession, setUnauthorizedHandler } from "./auth";
+import { clearSession, setUnauthorizedHandler, isDemo } from "./auth";
 
 export default function App() {
   /*
@@ -13,14 +13,15 @@ export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
 
   function handleLogin() {
-    socket.connect(); // live updates need the token, so connect after login
+    if (!isDemo()) socket.connect(); // Demo never connects to the private server
     setAuthenticated(true);
   }
 
   function handleLogout() {
     socket.disconnect();
     clearSession();
-    setAuthenticated(false);
+    // Full reload prevents pending async detection from crossing session boundaries.
+    window.location.reload();
   }
 
   // Expired/invalid token on any request -> back to login.

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Camera, Lock, User, Eye, EyeOff } from "lucide-react";
-import { login } from "../api/client";
+import { login, startDemoSandbox } from "../api/client";
 import { setSession } from "../auth";
 
 export default function Login({ onLogin }) {
@@ -48,11 +48,11 @@ export default function Login({ onLogin }) {
           </div>
 
           <h1 className="text-2xl font-bold text-slate-100">
-            Smart Traffic System
+            TrafficX AI
           </h1>
 
           <p className="mt-2 text-sm text-slate-400">
-            Authorized personnel access only
+            Intelligent traffic monitoring & violation management
           </p>
 
         </div>
@@ -64,11 +64,11 @@ export default function Login({ onLogin }) {
           <div className="mb-6">
 
             <h2 className="text-lg font-semibold text-slate-100">
-              Administrator Sign In
+              Secure Login
             </h2>
 
             <p className="mt-1 text-xs text-slate-500">
-              Sign in to access the traffic monitoring console.
+              Private access for registered administrators and officers.
             </p>
 
           </div>
@@ -168,30 +168,24 @@ export default function Login({ onLogin }) {
             {/* Login */}
             <button
               type="submit"
+              disabled={busy}
               className="w-full rounded-lg bg-signal-cyan py-3 text-sm font-semibold text-ink-950 transition hover:brightness-110"
             >
-              Sign In
+              {busy ? "Signing in…" : "Sign In"}
             </button>
 
           </form>
 
 
-          {/* First-run account */}
-          <div className="mt-5 rounded-lg border border-white/5 bg-white/[0.02] p-3">
-
-            <p className="text-[10px] uppercase tracking-wider text-slate-500">
-              First-run account
-            </p>
-
-            <p className="mt-1 font-mono text-xs text-slate-400">
-              Username: admin
-            </p>
-
-            <p className="font-mono text-xs text-slate-400">
-              Password: admin123 (change it after logging in)
-            </p>
-
-          </div>
+          <div className="my-5 flex items-center gap-3 text-xs text-slate-500"><span className="h-px flex-1 bg-white/10" />OR<span className="h-px flex-1 bg-white/10" /></div>
+          <button type="button" disabled={busy} onClick={() => {
+            startDemoSandbox();
+            setSession(null, { name: "Portfolio Visitor", username: "demo", role: "demo" });
+            onLogin();
+          }} className="w-full rounded-lg border border-signal-cyan/40 bg-signal-cyan/10 px-4 py-3 text-sm font-semibold text-signal-cyan hover:bg-signal-cyan/20">
+            Explore Live Demo →
+          </button>
+          <p className="mt-3 text-center text-xs leading-relaxed text-slate-400">No account needed. Explore sample data and local AI detection in an isolated browser sandbox. No real records are changed.</p>
 
         </div>
 

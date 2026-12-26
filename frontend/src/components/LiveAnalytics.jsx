@@ -60,8 +60,7 @@ export default function LiveAnalytics() {
 
       {cams.length === 0 ? (
         <p className="rounded-lg border border-white/5 bg-ink-800/40 p-4 text-xs text-slate-500">
-          No live data yet. Turn on AI detection (officer or admin) and let a camera play: counts, congestion and alerts
-          appear here within seconds, on every open dashboard.
+          No live data yet. Turn on AI detection and let a camera play to see counts, congestion and alerts. Demo telemetry stays in this tab.
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">

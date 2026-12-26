@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { getReportSummary, getTimeHeatmap } from "../api/client";
-import { mediaUrl } from "../auth";
+import { getReportSummary, getTimeHeatmap, demoCsv } from "../api/client";
+import { mediaUrl, isDemo } from "../auth";
 import { TYPE_LABELS } from "../utils";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -83,8 +83,8 @@ export default function ReportsPanel({ cameras }) {
           </select>
         </label>
         <div className="ml-auto flex gap-2">
-          <a href={link("violations.csv")} className="rounded-md bg-signal-green/10 px-3 py-1.5 text-xs font-semibold text-signal-green ring-1 ring-signal-green/25 hover:bg-signal-green/20">Download CSV</a>
-          <a href={link("summary.pdf")} target="_blank" rel="noreferrer" className="rounded-md bg-signal-cyan/10 px-3 py-1.5 text-xs font-semibold text-signal-cyan ring-1 ring-signal-cyan/25 hover:bg-signal-cyan/20">Download PDF</a>
+          <a download={isDemo() ? "TrafficX-sample-report.csv" : undefined} href={isDemo() ? "data:text/csv;charset=utf-8,"+encodeURIComponent(demoCsv(params)) : link("violations.csv")} className="rounded-md bg-signal-green/10 px-3 py-1.5 text-xs font-semibold text-signal-green ring-1 ring-signal-green/25 hover:bg-signal-green/20">Download CSV</a>
+          {!isDemo() && <a href={link("summary.pdf")} target="_blank" rel="noreferrer" className="rounded-md bg-signal-cyan/10 px-3 py-1.5 text-xs font-semibold text-signal-cyan ring-1 ring-signal-cyan/25 hover:bg-signal-cyan/20">Download PDF</a>}
         </div>
       </div>
       {error && <div className="text-xs text-signal-red">{error}</div>}

@@ -76,6 +76,11 @@ async function waitForPlaylist(cameraId, bridge, ms = 15000) {
 
 // POST /api/streams  { cameraId, url }
 router.post("/", ...auth("officer", "admin"), async (req, res) => {
+  // Arbitrary camera URLs can reach private networks. Keep the relay disabled
+  // on public demo deployments; enable only for a trusted, isolated network.
+  if (process.env.ENABLE_TRUSTED_STREAM_BRIDGE !== "true") {
+    return res.status(403).json({ error: "RTSP/RTMP relay is disabled on this server. Use an HTTPS HLS/MP4 stream or a local video file." });
+  }
   const { cameraId, url } = req.body || {};
   if (!/^[A-Za-z0-9_-]{1,20}$/.test(cameraId || "")) return res.status(400).json({ error: "Invalid cameraId" });
   if (!/^(rtsp|rtmp|https?):\/\//i.test(url || "")) {

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { loadSource, saveSource } from "../detection/calibration";
-import { getToken } from "../auth";
+import { getToken, isDemo } from "../auth";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+// Files stay on this device and survive dashboard tab changes, not reloads.
+const selectedFiles = new Map();
+const sessionSources = new Map();
 
 import {
   Video,
@@ -90,132 +93,129 @@ export default function CameraFeedCard({
      VIDEO SOURCE: recorded clip | webcam | live stream URL
   ======================================================= */
 
-  const [source, setSource] = useState(() => loadSource(camera.cameraId));
+  const [source, setSource] = useState(() => {
+    const saved = loadSource(camera.cameraId);
+    // Never request camera permission just because a previous visit used a webcam.
+    return sessionSources.get(camera.cameraId) || (saved.mode === "webcam" ? { mode: "recording", url: "" } : saved);
+  });
   const [sourceDraft, setSourceDraft] = useState(source);
+  const [file, setFile] = useState(() => selectedFiles.get(camera.cameraId) || null);
   const [liveError, setLiveError] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [retry, setRetry] = useState(0);
   const sourceMode = source.mode;
+  const videoRef = useRef(null);
 
   function applySource(next) {
+    next = { mode: next.mode, url: next.mode === "stream" ? next.url.trim() : "" };
     setSource(next);
     setSourceDraft(next);
-    saveSource(camera.cameraId, next);
-    setVideoError(false);
+    sessionSources.set(camera.cameraId, next);
+    // Do not store stream credentials or webcam preferences across visits.
+    saveSource(camera.cameraId, next.mode === "stream" || next.mode === "webcam"
+      ? { mode: "recording", url: "" } : next);
+    setLiveError(null);
+    setPlaying(false);
+    setRetry((n) => n + 1);
   }
 
-  /* =======================================================
-     SETTINGS
-  ======================================================= */
-
-  const cameraMonitoring =
-    settings?.cameraMonitoring !==
-    false;
-
-  const videoPlayback =
-    settings?.videoPlayback !==
-    false;
-
-  /* =======================================================
-     CAMERA STATUS
-  ======================================================= */
-
-  const isOnline =
-    cameraMonitoring &&
-    isEnabled &&
-    camera.status ===
-      "online";
-
-  /* =======================================================
-     VIDEO ERROR
-  ======================================================= */
-
-  const [videoError, setVideoError] =
-    useState(false);
-
-  useEffect(() => {
-    setVideoError(false);
-  }, [videoSrc]);
-
-  /* =======================================================
-     VIDEO VISIBILITY
-
-     IMPORTANT:
-     We do NOT give the video a changing key.
-
-     This prevents the browser from restarting the video
-     whenever Dashboard receives a new violation.
-  ======================================================= */
-
-  const shouldShowVideo =
-    isOnline &&
-    videoPlayback &&
-    !videoError;
-
-  const videoRef = useRef(null);
+  const cameraMonitoring = settings?.cameraMonitoring !== false;
+  const videoPlayback = settings?.videoPlayback !== false;
+  // The switch controls this browser's preview, not the database camera record.
+  const isOnline = cameraMonitoring && isEnabled;
+  const shouldShowVideo = isOnline && videoPlayback;
 
   useEffect(() => {
     const video = videoRef.current;
     setLiveError(null);
-    if (!video || !shouldShowVideo || sourceMode === "recording") return undefined;
+    setPlaying(false);
+    if (!video || !shouldShowVideo) return undefined;
     let cancelled = false;
-    let cleanup = () => {};
+    let mediaStream, hls, objectUrl;
+    const fail = (message) => {
+      if (!cancelled) {
+        setPlaying(false);
+        setLiveError(message);
+      }
+    };
 
     (async () => {
       try {
-        if (sourceMode === "webcam") {
+        if (sourceMode === "recording") {
+          video.src = videoSrc;
+        } else if (sourceMode === "file") {
+          if (!file) throw new Error("Choose a video file from this device to start playback.");
+          objectUrl = URL.createObjectURL(file);
+          video.src = objectUrl;
+        } else if (sourceMode === "webcam") {
+          if (!navigator.mediaDevices?.getUserMedia) throw new Error("Webcam requires HTTPS or localhost and browser camera permission.");
           const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-            audio: false,
+            video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
           });
-          if (cancelled) {
-            stream.getTracks().forEach((t) => t.stop());
-            return;
-          }
+          if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+          mediaStream = stream;
           video.srcObject = stream;
-          await video.play().catch(() => {});
-          cleanup = () => {
-            stream.getTracks().forEach((t) => t.stop());
-            video.srcObject = null;
-          };
-        } else if (sourceMode === "stream" && source.url) {
-          let playUrl = source.url;
+        } else if (sourceMode === "stream") {
+          if (!source.url?.trim()) throw new Error("Enter a direct video or HLS URL.");
+          let playUrl = source.url.trim();
+          let bridged = false;
           if (/^(rtsp|rtmp):\/\//i.test(playUrl)) {
+            if (isDemo()) throw new Error("RTSP relay requires secure login. Use a local file or HTTPS stream.");
             const { data } = await api.post("/streams", { cameraId: camera.cameraId, url: playUrl });
             playUrl = API_URL + data.hlsUrl;
+            bridged = true;
           }
           if (cancelled) return;
-          if (/\.m3u8/i.test(playUrl)) {
+          const parsed = new URL(playUrl);
+          if (!["https:", "http:"].includes(parsed.protocol)) throw new Error("Use a direct HTTPS MP4 or HLS (.m3u8) URL.");
+          if (window.location.protocol === "https:" && parsed.protocol !== "https:") throw new Error("An HTTPS site requires an HTTPS stream.");
+          if (!bridged && (parsed.username || parsed.password)) throw new Error("Use a browser-accessible stream without embedded login credentials.");
+          if (/\.m3u8(?:$|[?#])/i.test(playUrl)) {
             const Hls = (await import("hls.js")).default;
+            if (cancelled) return;
             if (Hls.isSupported()) {
-              const hls = new Hls({
+              const bridgeOrigin = new URL(API_URL).origin;
+              hls = new Hls({
                 lowLatencyMode: true,
-                xhrSetup: (xhr) => xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`),
+                // Never send the application's JWT to a third-party video host.
+                ...(bridged ? { xhrSetup: (xhr, url) => {
+                  const target = new URL(url, API_URL);
+                  if (target.origin === bridgeOrigin && target.pathname.startsWith("/streams/")) {
+                    xhr.setRequestHeader("Authorization", `Bearer ${getToken()}`);
+                  }
+                } } : {}),
               });
-              hls.loadSource(playUrl);
-              hls.attachMedia(video);
               hls.on(Hls.Events.ERROR, (_e, d) => {
-                if (d.fatal) setLiveError(`Stream error: ${d.details}`);
+                if (d.fatal) { fail("Stream unavailable: " + d.details + ". Check URL, access and CORS."); hls?.destroy(); hls = null; }
               });
-              cleanup = () => hls.destroy();
-            } else {
-              video.src = `${playUrl}?token=${encodeURIComponent(getToken() || "")}`;
+              hls.attachMedia(video);
+              hls.loadSource(playUrl);
+              return;
             }
-          } else {
-            video.src = playUrl;
+            if (bridged) throw new Error("This browser cannot play the authenticated HLS relay. Try Chrome or Edge.");
+            if (!video.canPlayType("application/vnd.apple.mpegurl")) throw new Error("This browser does not support HLS playback.");
           }
-          await video.play().catch(() => {});
+          video.src = playUrl;
         }
+        if (!cancelled) await video.play().catch((err) => {
+          if (err.name !== "AbortError" && err.name !== "NotSupportedError") fail("Playback could not start. Choose another source or retry.");
+        });
       } catch (err) {
-        if (!cancelled) {
-          setLiveError(err.response?.data?.error || err.message || "Could not open the video source");
-        }
+        fail(err.response?.data?.error || err.message || "Could not open the video source");
       }
     })();
 
     return () => {
       cancelled = true;
-      cleanup();
+      hls?.destroy();
+      mediaStream?.getTracks().forEach((t) => t.stop());
+      video.pause();
+      video.srcObject = null;
+      video.removeAttribute("src");
+      video.load();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [sourceMode, source.url, shouldShowVideo, camera.cameraId]);
+  }, [sourceMode, source.url, shouldShowVideo, camera.cameraId, videoSrc, file, retry]);
 
   // Videos scrolled off-screen are paused: decoding six HD videos at once is the
   // heaviest thing this page does, and nobody is looking at the hidden ones.
@@ -231,7 +231,7 @@ export default function CameraFeedCard({
     );
     io.observe(video);
     return () => io.disconnect();
-  }, [shouldShowVideo, sourceMode]);
+  }, [shouldShowVideo, sourceMode, retry]);
 
   /* =======================================================
      AI DETECTION (browser-side, see src/detection/)
@@ -247,14 +247,14 @@ export default function CameraFeedCard({
   );
 
   useEffect(() => {
-    if (!engine || !shouldShowVideo) return undefined;
+    if (!engine || !shouldShowVideo || liveError) return undefined;
     const video = videoRef.current;
     const canvas = overlayRef.current;
     if (!video || !canvas) return undefined;
     engine.register(camera.cameraId, { video, canvas, zoomEl: zoomRef.current });
     setCalib(engine.getCalibration(camera.cameraId));
     return () => engine.unregister(camera.cameraId);
-  }, [engine, shouldShowVideo, camera.cameraId]);
+  }, [engine, shouldShowVideo, camera.cameraId, liveError, sourceMode, source.url, retry]);
 
   useEffect(() => {
     engine?.setCalibrating(camera.cameraId, !!calibMode);
@@ -329,22 +329,21 @@ export default function CameraFeedCard({
           >
           <video
             ref={videoRef}
-            src={sourceMode === "recording" ? videoSrc : undefined}
+            crossOrigin="anonymous"
             autoPlay
             muted
-            loop={sourceMode === "recording"}
+            loop={sourceMode === "recording" || sourceMode === "file"}
             playsInline
             preload="metadata"
-            onError={() => {
-              if (sourceMode !== "recording") return;
-              console.error(
-                "Unable to load:",
-                videoSrc
-              );
-
-              setVideoError(
-                true
-              );
+            onPlaying={() => { setPlaying(true); setLiveError(null); }}
+            onPause={() => setPlaying(false)}
+            onWaiting={() => setPlaying(false)}
+            onError={(event) => {
+              if (!event.currentTarget.getAttribute("src") && !event.currentTarget.srcObject) return;
+              setPlaying(false);
+              setLiveError(sourceMode === "recording"
+                ? "Demo video is missing or unsupported. Open Video source to choose a local file or HTTPS stream."
+                : "Video could not load. Check the file format, stream URL and CORS permissions.");
             }}
             className="absolute inset-0 h-full w-full object-cover"
           />
@@ -437,7 +436,7 @@ export default function CameraFeedCard({
         ================================================= */}
 
         {latestDetection &&
-          isOnline && (
+          playing && !liveError && (
             <div className="pointer-events-none absolute inset-x-0 top-9 z-10 mx-auto w-fit rounded bg-signal-red/90 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg">
               ⚠ {latestDetection}
             </div>
@@ -455,30 +454,33 @@ export default function CameraFeedCard({
             RECORDING
         ================================================= */}
 
-        {isOnline &&
-          videoPlayback && (
+        {playing && !liveError && (
             <div className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5">
 
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal-red" />
 
               <span className="text-[10px] font-semibold tracking-wide text-slate-200">
-                {sourceMode === "recording" ? "RECORDED CLIP" : "LIVE"}
+                {sourceMode === "recording" || sourceMode === "file" ? "RECORDED CLIP" : "LIVE"}
               </span>
 
             </div>
           )}
 
-        {liveError && (
-          <div className="absolute inset-x-2 bottom-12 z-20 rounded bg-black/80 px-2 py-1 text-[11px] text-signal-red">
-            {liveError}
+        {shouldShowVideo && liveError && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-ink-950/90 px-5 text-center">
+            <Video size={25} className="text-signal-amber" />
+            <p className="max-w-xs text-xs text-slate-300">{liveError}</p>
+            <button type="button" onClick={() => setShowSetup(true)} className="rounded bg-signal-cyan/15 px-3 py-1.5 text-xs text-signal-cyan">Choose source</button>
+            <button type="button" onClick={() => setRetry((n) => n + 1)} className="text-xs text-slate-400 underline">Retry</button>
           </div>
         )}
 
-        {shouldShowVideo && (
+        {(
           <button
             type="button"
             onClick={() => setShowSetup((v) => !v)}
-            title="AI detection setup"
+            title="Video source and AI setup"
+            aria-label="Video source and AI setup"
             className="absolute bottom-2 left-2 z-20 grid h-9 w-9 place-items-center rounded-lg bg-black/50 text-slate-200 ring-1 ring-white/10 backdrop-blur-md hover:bg-black/70"
           >
             <SlidersHorizontal size={15} />
@@ -516,6 +518,11 @@ export default function CameraFeedCard({
 
       </div>
 
+      <button type="button" onClick={() => setShowSetup((v) => !v)} aria-expanded={showSetup}
+        className="flex w-full items-center justify-between border-t border-white/5 px-3 py-2 text-xs font-medium text-signal-cyan hover:bg-white/5">
+        <span className="flex items-center gap-2"><SlidersHorizontal size={14} /> Video source &amp; setup</span>
+        <span>{showSetup ? "−" : "+"}</span>
+      </button>
       {showSetup && (
         <div className="space-y-2.5 border-t border-white/5 bg-ink-900/60 px-3 py-3 text-[11px] text-slate-300">
           <div className="space-y-1.5">
@@ -531,18 +538,33 @@ export default function CameraFeedCard({
                   }}
                   className="rounded bg-ink-800 px-1.5 py-1 text-slate-200 ring-1 ring-white/10"
                 >
-                  <option value="recording">Recorded clip</option>
+                  <option value="recording">Built-in demo clip</option>
+                  <option value="file">Choose local video file</option>
                   <option value="webcam">Webcam / phone camera (live)</option>
                   <option value="stream">Stream URL (live)</option>
                 </select>
               </label>
             </div>
+            {sourceDraft.mode === "file" && (
+              <div className="space-y-1">
+                <input type="file" accept="video/*,.mp4,.webm,.mov"
+                  onChange={(e) => {
+                    const next = e.target.files?.[0];
+                    if (!next) return;
+                    selectedFiles.set(camera.cameraId, next);
+                    setFile(next);
+                    applySource({ mode: "file", url: "" });
+                  }}
+                  className="w-full text-slate-300 file:mr-2 file:rounded file:border-0 file:bg-ink-700 file:px-2 file:py-1 file:text-slate-200" />
+                <p className="text-slate-400">{file ? file.name : "No file selected"} · Plays locally, without uploading. Select again after a refresh.</p>
+              </div>
+            )}
             {sourceDraft.mode === "stream" && (
               <div className="flex gap-2">
                 <input
                   value={sourceDraft.url}
                   onChange={(e) => setSourceDraft({ ...sourceDraft, url: e.target.value })}
-                  placeholder="rtsp://user:pass@192.168.1.20/stream  or  https://…/index.m3u8"
+                  placeholder="https://…/index.m3u8 or https://…/clip.mp4"
                   className="min-w-0 flex-1 rounded bg-ink-800 px-2 py-1 text-slate-200 ring-1 ring-white/10 placeholder:text-slate-600"
                 />
                 <button
@@ -554,16 +576,16 @@ export default function CameraFeedCard({
                 </button>
               </div>
             )}
-            {sourceMode !== "recording" && (
-              <p className="text-[10px] text-slate-500">
-                RTSP/RTMP cameras are converted to a browser stream by the backend (needs ffmpeg installed).
-              </p>
-            )}
+            <p className="text-[10px] text-slate-400">
+              Webcam needs permission. HTTPS streams must allow cross-origin playback and AI frame access.
+              RTSP/RTMP requires a separately enabled, trusted local FFmpeg relay.
+            </p>
+            {!isOnline && <p className="text-signal-amber">Turn on this preview to play the selected source.</p>}
           </div>
         </div>
       )}
 
-      {engine && showSetup && calib && (
+      {engine && showSetup && calib && shouldShowVideo && !liveError && (
         <div className="space-y-2.5 border-t border-white/5 bg-ink-900/60 px-3 py-3 text-[11px] text-slate-300">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -714,6 +736,7 @@ export default function CameraFeedCard({
           <div className="text-xs text-slate-400">
             {camera.name}
           </div>
+          <div className="text-[10px] text-slate-500">Configured status: {camera.status || "unknown"}</div>
 
         </div>
 
@@ -722,7 +745,7 @@ export default function CameraFeedCard({
           <span
             className={classNames(
               "h-1.5 w-1.5 rounded-full",
-              isOnline
+              playing && !liveError
                 ? CONGESTION_DOT[
                     camera
                       .congestionLevel
@@ -735,14 +758,10 @@ export default function CameraFeedCard({
           <span
             className={classNames(
               "text-[11px] font-medium",
-              isOnline
-                ? "text-signal-green"
-                : "text-signal-red"
+              playing && !liveError ? "text-signal-green" : isOnline ? "text-signal-amber" : "text-signal-red"
             )}
           >
-            {isOnline
-              ? "Active"
-              : "Offline"}
+            {!isOnline ? "Offline" : !videoPlayback ? "Disabled" : liveError ? "Unavailable" : playing ? "Playing" : "Waiting / paused"}
           </span>
 
         </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { getChallans, issueChallan, cancelChallan } from "../api/client";
-import { hasRole, mediaUrl } from "../auth";
+import { hasRole, mediaUrl, isDemo } from "../auth";
 import { TYPE_LABELS, classNames } from "../utils";
 
 const STATUS = {
@@ -81,7 +81,7 @@ export default function ChallanPanel() {
                   {c.issuedBy && <div className="mt-0.5 text-[10px] text-slate-600">by {c.issuedBy}</div>}
                 </td>
                 <td className="space-x-3 whitespace-nowrap text-right">
-                  <a href={mediaUrl(`/api/challans/${c._id}/pdf`)} target="_blank" rel="noreferrer" className="text-signal-cyan hover:underline">PDF</a>
+                  {!isDemo() && <a href={mediaUrl(`/api/challans/${c._id}/pdf`)} target="_blank" rel="noreferrer" className="text-signal-cyan hover:underline">PDF</a>}
                   {canIssue && c.status === "draft" && (
                     <button className="text-signal-green hover:underline" onClick={() => act(issueChallan, c._id, `Issued ${c.challanNo}`)}>issue</button>
                   )}
@@ -98,7 +98,7 @@ export default function ChallanPanel() {
         </table>
       </div>
       <p className="mt-3 text-[11px] text-slate-600">
-        Fine amounts are editable demo defaults (FINES_JSON in backend/.env). Payment and owner lookup are not part of this system.
+        {isDemo() ? "Sample drafts only. Issuing and PDF export require secure login." : "Fine amounts are editable demo defaults (FINES_JSON in backend/.env). Payment and owner lookup are not part of this system."}
       </p>
     </div>
   );

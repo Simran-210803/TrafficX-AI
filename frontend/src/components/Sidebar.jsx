@@ -1,3 +1,4 @@
+import { preferences } from "../auth";
 import { useState } from "react";
 
 import {
@@ -14,7 +15,7 @@ import {
   ReceiptText,
   FileDown,
 } from "lucide-react";
-import { getUser } from "../auth";
+import { getUser, isDemo } from "../auth";
 
 /* =========================================================
    NAVIGATION
@@ -89,7 +90,7 @@ export default function Sidebar({
   function handleLogout() {
     setShowProfile(false);
 
-    localStorage.removeItem(
+    preferences.removeItem(
       "trafficUser"
     );
 
@@ -171,8 +172,8 @@ export default function Sidebar({
 
       <button
         type="button"
-        title="Admin Control"
-        aria-label="Admin Control"
+        title="Account"
+        aria-label="Account"
         onClick={() =>
           setShowProfile(
             !showProfile
@@ -180,7 +181,7 @@ export default function Sidebar({
         }
         className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-signal-cyan to-signal-amber text-xs font-bold text-ink-950 transition-transform hover:scale-105"
       >
-        AC
+        {isDemo() ? "PV" : "AC"}
       </button>
 
       {/* =================================================
@@ -197,7 +198,7 @@ export default function Sidebar({
             <div className="flex items-center gap-3">
 
               <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-signal-cyan to-signal-amber text-xs font-bold text-ink-950">
-                AC
+                {isDemo() ? "PV" : "AC"}
               </div>
 
               <div>
@@ -242,7 +243,7 @@ export default function Sidebar({
               />
 
               <span className="text-xs text-slate-300">
-                Authorized Access
+                {isDemo() ? "Isolated portfolio demo" : "Authorized Access"}
               </span>
 
               <span className="ml-auto h-1.5 w-1.5 animate-pulse rounded-full bg-signal-green" />

@@ -1,11 +1,22 @@
 import axios from "axios";
-import { getToken, handleUnauthorized } from "../auth";
+import { getToken, handleUnauthorized, isDemo } from "../auth";
+
+import { createDemoSandbox } from "./demo.js";
+import { publishDemoEvent } from "./socket";
+let sandbox;
+export function startDemoSandbox() { sandbox?.dispose(); sandbox = createDemoSandbox({ publish: publishDemoEvent }); }
+export function demoCsv(params) { return sandbox?.csv(params) || ""; }
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 export const api = axios.create({ baseURL: `${API_URL}/api` });
 
 api.interceptors.request.use((config) => {
+  if (isDemo()) {
+    if (!sandbox) throw new Error("Demo session is not initialized");
+    config.adapter = sandbox.adapter;
+    return config;
+  }
   const t = getToken();
   if (t) config.headers.Authorization = `Bearer ${t}`;
   return config;

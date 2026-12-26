@@ -3,10 +3,11 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import User from "./models/User.js";
 
-const [username, password] = process.argv.slice(2);
-if (!username || !password || password.length < 8) {
+const [username, cliPassword] = process.argv.slice(2);
+const password = process.env.TRAFFICX_RESET_PASSWORD || cliPassword;
+if (!username || !password || password.length < 12 || password === "admin123") {
   console.log(
-    "Usage: node resetPassword.js <username> <new-password, 8+ characters>",
+    "Usage: node resetPassword.js <username> <new-password, 12+ characters>",
   );
   process.exit(1);
 }

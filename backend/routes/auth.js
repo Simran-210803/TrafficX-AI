@@ -38,6 +38,9 @@ const publicUser = (u) => ({
 // POST /api/auth/login  { username, password }
 router.post("/login", async (req, res) => {
   const { username = "", password = "" } = req.body || {};
+  if (typeof username !== "string" || typeof password !== "string") {
+    return res.status(400).json({ error: "Invalid login format" });
+  }
   const key = keyOf(req, username);
   if (tooMany(key)) {
     audit(req, "login_blocked", {}, { username });
@@ -45,7 +48,7 @@ router.post("/login", async (req, res) => {
   }
 
   const user = await User.findOne({ username: String(username).toLowerCase().trim() });
-  const ok = user && user.active && (await bcrypt.compare(String(password), user.passwordHash));
+  const ok = password !== "admin123" && user && user.active && (await bcrypt.compare(String(password), user.passwordHash));
   if (!ok) {
     noteFailure(key);
     audit(req, "login_failed", {}, { username });
@@ -70,7 +73,7 @@ router.get("/me", ...auth(), async (req, res) => {
 // POST /api/auth/me/password  { currentPassword, newPassword }
 router.post("/me/password", ...auth(), async (req, res) => {
   const { currentPassword = "", newPassword = "" } = req.body || {};
-  if (newPassword.length < 8) return res.status(400).json({ error: "New password must be at least 8 characters" });
+  if (newPassword === "admin123" || newPassword.length < 8) return res.status(400).json({ error: "New password must be at least 8 characters" });
   const user = await User.findById(req.user.id);
   if (!user || !(await bcrypt.compare(currentPassword, user.passwordHash))) {
     return res.status(400).json({ error: "Current password is incorrect" });
@@ -91,7 +94,7 @@ router.post("/users", ...auth("admin"), async (req, res) => {
   const { username = "", name = "", password = "", role = "viewer" } = req.body || {};
   if (!/^[a-z0-9._-]{3,30}$/i.test(username)) return res.status(400).json({ error: "Username: 3-30 letters, digits, . _ -" });
   if (!name.trim()) return res.status(400).json({ error: "Name is required" });
-  if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
+  if (password === "admin123" || password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
   if (!ROLES.includes(role)) return res.status(400).json({ error: `Role must be one of ${ROLES.join(", ")}` });
   try {
     const user = await User.create({
@@ -129,7 +132,7 @@ router.patch("/users/:id", ...auth("admin"), async (req, res) => {
     changes.name = name;
   }
   if (password) {
-    if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
+    if (password === "admin123" || password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
     user.passwordHash = await bcrypt.hash(password, 10);
     changes.passwordReset = true;
   }

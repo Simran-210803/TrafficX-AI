@@ -1,3 +1,4 @@
+import { isDemo } from "../auth";
 import { useEffect, useState, useCallback } from "react";
 import { ShieldCheck, ShieldAlert, Link2, Loader2 } from "lucide-react";
 import { getIntegrityStatus, verifyChain, demoTamper, demoRestore } from "../api/client";
@@ -69,7 +70,7 @@ export default function IntegrityPanel() {
         </span>
       </div>
       <p className="mb-4 text-[11px] text-slate-500">
-        Every violation is hash-linked to the one before it. Editing or deleting any record breaks the chain.
+        {isDemo() ? "Local sample chain: verify real SHA-256 hashes in this browser. No database evidence is accessed." : "Every violation is hash-linked to the one before it. Editing or deleting any record breaks the chain."}
       </p>
 
       <div className="mb-4 grid grid-cols-2 gap-3">

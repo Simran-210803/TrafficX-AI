@@ -1,3 +1,4 @@
+import { preferences } from "../auth";
 import {
   Search,
   Bell,
@@ -9,7 +10,7 @@ import {
 } from "lucide-react";
 
 import { useState } from "react";
-import { getUser } from "../auth";
+import { getUser, isDemo } from "../auth";
 
 /* =========================================================
    TOP BAR
@@ -85,7 +86,7 @@ export default function TopBar({
   function handleLogout() {
     setShowProfile(false);
 
-    localStorage.removeItem(
+    preferences.removeItem(
       "trafficUser"
     );
 
@@ -201,8 +202,8 @@ export default function TopBar({
 
         <button
           type="button"
-          title="Admin Account"
-          aria-label="Admin Account"
+          title="Account"
+          aria-label="Account"
           onClick={() => {
             setShowProfile(
               !showProfile
@@ -214,7 +215,7 @@ export default function TopBar({
           }}
           className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-signal-cyan to-signal-amber text-xs font-bold text-ink-950 transition-transform hover:scale-105"
         >
-          AC
+          {isDemo() ? "PV" : "AC"}
         </button>
 
       </div>
@@ -358,7 +359,7 @@ export default function TopBar({
             <div className="flex items-center gap-3">
 
               <div className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-signal-cyan to-signal-amber text-xs font-bold text-ink-950">
-                AC
+                {isDemo() ? "PV" : "AC"}
               </div>
 
               <div>
@@ -387,7 +388,7 @@ export default function TopBar({
               />
 
               <span className="text-xs text-slate-300">
-                Authorized Access
+                {isDemo() ? "Isolated portfolio demo" : "Authorized Access"}
               </span>
 
               <span className="ml-auto h-1.5 w-1.5 rounded-full bg-signal-green" />

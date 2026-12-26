@@ -1,3 +1,4 @@
+import { preferences } from "../auth";
 import { useEffect, useState, useCallback, useMemo } from "react";
 
 import {
@@ -25,7 +26,7 @@ import AdminPanel from "../components/AdminPanel";
 import ChallanPanel from "../components/ChallanPanel";
 import ReportsPanel from "../components/ReportsPanel";
 import LiveAnalytics from "../components/LiveAnalytics";
-import { hasRole } from "../auth";
+import { hasRole, isDemo } from "../auth";
 import { DetectionEngine } from "../detection/engine";
 
 import {
@@ -204,14 +205,14 @@ export default function Dashboard({
   /* Browser-side AI detection (TensorFlow.js) */
   const engine = useMemo(() => new DetectionEngine(), []);
   const [aiEnabled, setAiEnabled] = useState(
-    () => localStorage.getItem("trafficAiEnabled") !== "false"
+    () => !isDemo() && preferences.getItem("trafficAiEnabled") !== "false"
   );
 
   // Only officers and admins run detection (it posts violations); viewers are read-only.
-  const canDetect = hasRole("officer", "admin");
+  const canDetect = hasRole("officer", "admin", "demo");
 
   useEffect(() => {
-    localStorage.setItem("trafficAiEnabled", String(aiEnabled));
+    preferences.setItem("trafficAiEnabled", String(aiEnabled));
     if (aiEnabled && canDetect) engine.start();
     else engine.stop();
     return () => engine.stop();
@@ -261,7 +262,7 @@ export default function Dashboard({
   ] = useState(() => {
     try {
       const saved =
-        localStorage.getItem(
+        preferences.getItem(
           "trafficSettings"
         );
 
@@ -288,7 +289,7 @@ export default function Dashboard({
   ] = useState(() => {
     try {
       const saved =
-        localStorage.getItem(
+        preferences.getItem(
           "trafficCameraStates"
         );
 
@@ -378,7 +379,7 @@ export default function Dashboard({
                 }
               );
 
-              localStorage.setItem(
+              preferences.setItem(
                 "trafficCameraStates",
                 JSON.stringify(
                   next
@@ -435,7 +436,7 @@ export default function Dashboard({
 
       try {
         const saved =
-          localStorage.getItem(
+          preferences.getItem(
             "trafficSettings"
           );
 
@@ -482,7 +483,7 @@ export default function Dashboard({
 
       try {
         const saved =
-          localStorage.getItem(
+          preferences.getItem(
             "trafficSettings"
           );
 
@@ -619,7 +620,7 @@ export default function Dashboard({
             !currentlyEnabled,
         };
 
-        localStorage.setItem(
+        preferences.setItem(
           "trafficCameraStates",
           JSON.stringify(
             updated
@@ -842,6 +843,12 @@ export default function Dashboard({
         ================================================= */}
 
         <main className="flex-1 overflow-y-auto px-6 py-6">
+          {isDemo() && <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-signal-cyan/30 bg-signal-cyan/10 px-4 py-3">
+            <div><p className="text-sm font-semibold text-signal-cyan">Portfolio demo · Sample data</p>
+            <p className="text-xs text-slate-300">Explore all workflows. Reviews and new detections stay in this tab; refresh resets the demo.</p></div>
+            <button onClick={onLogout} className="rounded-lg border border-signal-cyan/30 px-3 py-2 text-xs text-signal-cyan">Exit demo / Secure login</button>
+          </div>}
+          {isDemo() && <div className="mb-5 flex flex-wrap gap-2 md:hidden">{["overview","cameras","violations","challans","map","reports","analytics","settings"].map(section=><button key={section} onClick={()=>setActiveSection(section)} className={"rounded-lg px-3 py-2 text-xs capitalize "+(activeSection===section?"bg-signal-cyan/20 text-signal-cyan":"bg-ink-800 text-slate-300")}>{section}</button>)}</div>}
 
           {/* =================================================
               SEARCH RESULT BAR
@@ -916,10 +923,10 @@ export default function Dashboard({
                   icon={
                     CameraIcon
                   }
-                  label="Live Cameras"
-                  value={`${summary?.liveCameras ?? "—"}/${summary?.totalCameras ?? "—"}`}
-                  trend="All operational"
-                  trendTone="green"
+                  label="Enabled Previews"
+                  value={`${settings.cameraMonitoring && settings.videoPlayback ? cameras.filter((c) => cameraStates[c.cameraId] !== false).length : 0}/${cameras.length}`}
+                  trend="Playback status on each tile"
+                  trendTone="cyan"
                   accent={{
                     bg: "bg-signal-cyan/10",
                     text: "text-signal-cyan",
@@ -981,7 +988,7 @@ export default function Dashboard({
 
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal-green" />
 
-                      Live
+                      Camera previews
 
                     </span>
 

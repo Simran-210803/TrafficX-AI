@@ -1,3 +1,4 @@
+import { preferences } from "../auth";
 // Browser-side detection engine (TensorFlow.js COCO-SSD + Tesseract.js). No Python.
 //
 // For every camera <video> registered by CameraFeedCard it:
@@ -63,8 +64,8 @@ export class DetectionEngine {
     this.ocrReady = false;
     this.ocrBusy = false;
     this.backend = null;
-    this.maxCameras = Number(localStorage.getItem("trafficAiMaxCameras")) || 2;
-    this.light = localStorage.getItem("trafficLightMode") === "true";
+    this.maxCameras = Number(preferences.getItem("trafficAiMaxCameras")) || 2;
+    this.light = preferences.getItem("trafficLightMode") === "true";
     this.lowPower = false; // set automatically when the page itself becomes slow
     this.fps = 60;
     this.lowCount = 0;
@@ -107,13 +108,13 @@ export class DetectionEngine {
 
   setLightMode(on) {
     this.light = on;
-    localStorage.setItem("trafficLightMode", String(on));
+    preferences.setItem("trafficLightMode", String(on));
     this.setStatus({ light: on });
   }
 
   setMaxCameras(n) {
     this.maxCameras = n;
-    localStorage.setItem("trafficAiMaxCameras", String(n));
+    preferences.setItem("trafficAiMaxCameras", String(n));
   }
 
   register(id, { video, canvas, zoomEl }) {

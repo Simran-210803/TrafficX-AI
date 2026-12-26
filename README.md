@@ -283,3 +283,127 @@ Suggestions, technical feedback and improvement ideas are welcome through GitHub
 ---
 
 **TrafficX AI — From Video to Verified Violation.**
+
+## Camera sources on the deployed dashboard
+
+Each camera tile has a **Video source & setup** button, even if the source
+is missing or the preview is off. Turn the preview on with its power button.
+
+- **Built-in demo clip:** optional `frontend/public/videos/Cam-001.mp4`
+  through `Cam-006.mp4`. The original videos were intentionally ignored by Git,
+  so they are not present in a fresh clone or the deployed frontend.
+- **Choose local video file:** select an MP4 (H.264) or WebM from your computer.
+  It plays directly in your browser without uploading the original file or
+  requiring a redeployment. A file remains selected while navigating the
+  dashboard; after reloading the page, select it again.
+- **Webcam / phone camera:** use HTTPS or localhost, allow camera permission,
+  and turn the tile off or choose another source to release it.
+- **Stream URL:** enter a direct HTTPS HLS `index.m3u8` or playable MP4 URL.
+  The source provider must permit cross-origin requests (including HLS
+  segments) so the browser can decode frames for AI detection. A video page
+  URL (such as a YouTube watch link) is not a direct stream. Camera URLs
+  and webcam choices are kept in the current page session, not saved as
+  permanent credentials or shared with every user.
+- **RTSP/RTMP:** the existing FFmpeg relay is disabled by default to prevent
+  a public deployment from connecting to arbitrary private network addresses.
+  It is intended only for trusted users on an isolated local installation.
+  For that use, install FFmpeg and explicitly set
+  `ENABLE_TRUSTED_STREAM_BRIDGE=true` in the backend environment.
+  Do not enable it on a public Render service.
+
+The configured preview switch is local to your browser, independent of the
+database camera record. The overview shows enabled previews, while each
+tile reports actual playback, waiting, unavailable or offline. Change
+calibration for each new source before using location-dependent AI rules.
+The AI operates on playing, accessible video frames when detection is on;
+no trained helmet model is included.
+
+### Optional compressed demo footage
+
+To make footage available automatically to every visitor, use a licensed
+or self-recorded short clip, ideally H.264 MP4, with web-compatible encoding:
+
+```powershell
+ffmpeg -i "original.mp4" -t 20 -vf "scale=960:-2" -c:v libx264 -crf 28 -preset medium -pix_fmt yuv420p -an -movflags +faststart "frontend/public/videos/Cam-001.mp4"
+git add -f frontend/public/videos/Cam-001.mp4
+```
+
+Repeat for any desired camera (exact case matters on Linux). Check file sizes
+before committing. Keep full-sized originals outside the repository. You can
+also host video on an authorized CORS-enabled media host and configure its URL.
+The supplied ZIP does not include any original footage.
+
+**Deployment:** Keep the existing Vercel frontend and Render backend
+environment variables (including your existing MongoDB database name). Push
+the changed source files to GitHub and redeploy both services if automatic
+deployments are disabled. No database reset or seed command is needed.
+Existing captured evidence is still stored by the backend on disk; a Render
+service without persistent disk storage can lose these files on restart.
+The local file picker does not upload the full video to the backend.
+
+## Portfolio demo and private administration
+
+Open the existing live frontend URL and choose **Explore Live Demo**.
+There is no signup, password, or server-issued demo token. The demo uses
+synthetic records and a browser-only API adapter, never your Atlas database.
+The camera source picker and browser-based detector remain usable; new
+detections, evidence, sample reviews, draft challans, CSV reports and local
+SHA-256 checks stay in the current tab. The live detector needs compatible
+footage and a supported browser. PDF export, issuing challans, user management,
+password changes, alerts and FFmpeg relay are reserved for secure login.
+Refresh or click Exit demo to discard the sandbox. Map tiles and AI model
+downloads still require internet access. The original footage is not included.
+
+**Secure Login** uses the existing MongoDB accounts and genuine backend APIs.
+The demo has no backend authentication token; the server does not recognize
+the demo role. The known original default password is rejected by the updated
+login route. Change any exposed administrator credentials before deployment.
+
+### Update an existing deployment (Windows PowerShell)
+
+1. Extract this ZIP and copy the changed files into the existing Git clone.
+   Keep its `.git`, frontend and backend real `.env` files, videos and model
+   folders. Do not seed or change the database name.
+2. In backend/.env, verify MONGO_URI points to **the same existing TrafficX
+   Atlas database as Render**. Check the database name; do not display the
+   complete URI. Reset the existing account (example username admin):
+
+   ```powershell
+   cd backend
+   npm ci
+   $secure = Read-Host "New private admin password (12+ characters)" -AsSecureString
+   $env:TRAFFICX_RESET_PASSWORD = [System.Net.NetworkCredential]::new("", $secure).Password
+   node resetPassword.js admin
+   Remove-Item Env:TRAFFICX_RESET_PASSWORD
+   Remove-Variable secure
+   ```
+
+   Confirm the reset reports the intended username/role. This modifies only the
+   named user's password and active flag, not traffic records. The script
+   requires Atlas network access and the existing database credentials.
+3. Generate two distinct fresh secrets locally:
+   `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
+   Run twice. Put one in JWT_SECRET and one in INGEST_API_KEY, both in
+   backend/.env and Render. Set ADMIN_PASSWORD to the new private password
+   for future initial setup; changing that environment variable alone does
+   not reset existing accounts. Keep DEMO_MODE=false (that flag is for the
+   old database-tampering demonstration, not the public portfolio sandbox).
+   Keep ENABLE_TRUSTED_STREAM_BRIDGE=false on the public Render service.
+4. Run backend `npm run dev` and frontend `npm ci`, `npm run dev`.
+   Test Explore Live Demo, review a sample, exit and then log in with the
+   private password. Test `npm test` and `npm run build` in frontend.
+5. From the existing Git repository root: `git status`, `git add -A`,
+   `git diff --cached --stat`, confirm no private env files are staged,
+   `git commit -m "Add isolated portfolio demo and secure login"`,
+   `git push origin main`.
+6. Render: update the secret environment values listed above, preserve MONGO_URI
+   and CLIENT_ORIGIN, deploy the new commit. Confirm /api/health and secure login.
+7. Vercel: preserve VITE_API_URL (the existing Render backend URL), frontend
+   root directory and Vite preset. The existing Git integration should deploy
+   the main commit automatically; manually redeploy if necessary.
+8. Review existing admin/officer accounts and audit logs for unexpected activity.
+   If exposed credentials were used before this fix, revoke unknown accounts
+   and review records. Rotating JWT_SECRET invalidates old tokens on new server
+   connections; restart the Render service to disconnect old sockets.
+
+No resume, portfolio, GitHub or Vercel URL changes are necessary.

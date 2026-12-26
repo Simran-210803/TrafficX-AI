@@ -1,3 +1,4 @@
+import { preferences } from "../auth";
 import { useState } from "react";
 
 import {
@@ -128,7 +129,7 @@ export default function Settings({
     useState(() => {
       try {
         const saved =
-          localStorage.getItem(
+          preferences.getItem(
             "trafficSettings"
           );
 
@@ -169,7 +170,7 @@ export default function Settings({
   ======================================================= */
 
   function saveSettings() {
-    localStorage.setItem(
+    preferences.setItem(
       "trafficSettings",
       JSON.stringify(settings)
     );
@@ -199,7 +200,7 @@ export default function Settings({
       DEFAULT_SETTINGS
     );
 
-    localStorage.setItem(
+    preferences.setItem(
       "trafficSettings",
       JSON.stringify(
         DEFAULT_SETTINGS
@@ -243,7 +244,7 @@ export default function Settings({
 
   try {
     trafficUser = JSON.parse(
-      localStorage.getItem(
+      preferences.getItem(
         "trafficUser"
       ) || "null"
     );
